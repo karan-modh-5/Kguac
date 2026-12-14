@@ -5,9 +5,10 @@ import sys
 import re
 import ipaddress
 import warnings
+import json  # Import the json module for pretty printing
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
-version = "1.0.4"
+version = "1.0.5"
 
 # Initialize variables
 ucm_ip = ""
@@ -133,11 +134,17 @@ def additional_actions(ucm_ip, ucm_port, cookie):
         if action.lower() == "exit":
             print("Exiting the script.")
             break
+        if action.lower() == "quit":
+            print("Exiting the script.")
+            break
 
         options = {}
 
         # Check if specific mandatory options are needed
-        if action.lower() == "cdrapi" or "pmsapi":
+        if action.lower() == "cdrapi":
+            format_option = input("Enter format (e.g., 'json' or 'xml' or 'csv'): ").strip()
+            options["format"] = format_option
+        if action.lower() == "pmsapi":
             format_option = input("Enter format (e.g., 'json' or 'xml' or 'csv'): ").strip()
             options["format"] = format_option
 
@@ -151,7 +158,8 @@ def additional_actions(ucm_ip, ucm_port, cookie):
 
         try:
             result = perform_action(ucm_ip, ucm_port, cookie, action, options)
-            print("Response:", result)
+            # Pretty-print the JSON response
+            print("Response:", json.dumps(result, indent=4))
         except Exception as e:
             print(f"Error: {str(e)}")
 
@@ -174,13 +182,19 @@ def main(ucm_ip, ucm_port, username, password):
 
         # Get initial system status
         system_status = perform_action(ucm_ip, ucm_port, cookie, "getSystemStatus")
-        print("System Status:", system_status)
+        # Pretty-print the JSON response for system status
+        print("System Status:", json.dumps(system_status, indent=4))
 
         # Prompt for additional actions
         additional_actions(ucm_ip, ucm_port, cookie)
 
     except Exception as e:
         print(f"Error: {str(e)}")
+try:
+    if __name__ == "__main__":
+        main(ucm_ip, ucm_port, username, password)
+except:
+    print("\nkguascg Stop Executing.")
 
-if __name__ == "__main__":
-    main(ucm_ip, ucm_port, username, password)
+finally:
+    print("\n[kguascg_v{}]:".format(version))

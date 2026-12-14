@@ -9,10 +9,11 @@ import math
 import warnings
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
-version = "1.0.2"
+version = "1.0.3"
 
 # undefined start point
 ucm_ip = ""
+ucm_port = ""
 username = ""
 password = ""
 
@@ -34,7 +35,8 @@ def is_valid_subnet_mask(subnet_mask):
 
 parser = argparse.ArgumentParser(description="karan's grandstream ucm api session cookie generator")
 parser.add_argument("-v", action="store_true", help="Print version info")
-parser.add_argument("-i", help="UCM IP Address")
+parser.add_argument("-I", help="UCM IP Address")
+parser.add_argument("-P", help="UCM Port Number")
 parser.add_argument("-u", help="API Username")
 parser.add_argument("-p", help="API Useer Password")
 
@@ -44,21 +46,24 @@ if args.v:
     print("\nkguascg version: {}".format(version))
     sys.exit(0)
 
-if args.i:
-    if is_valid_ip(args.i):
-        ucm_ip = args.i
+if args.I:
+    if is_valid_ip(args.I):
+        ucm_ip = args.I
         
 if args.u:
     username = args.u
         
 if args.p:
     password = args.p
-        
+
+if args.P:
+    ucm_port = args.P
+
 # Suppress only the single InsecureRequestWarning from urllib3
 warnings.simplefilter('ignore', InsecureRequestWarning)
 
-def get_challenge_response(ucm_ip, username, password):
-    url = f"https://{ucm_ip}:8089/api"
+def get_challenge_response(ucm_ip, ucm_port, username, password):
+    url = f"https://{ucm_ip}:{ucm_port}/api"
     payload = {
         "request": {
             "action": "challenge",
@@ -89,8 +94,8 @@ def get_challenge_response(ucm_ip, username, password):
     else:
         raise ValueError(f"Error fetching challenge: {response.status_code} - {response.text}")
 
-def login_with_token(ucm_ip, username, token):
-    url = f"https://{ucm_ip}:8089/api"
+def login_with_token(ucm_ip, ucm_port, username, token):
+    url = f"https://{ucm_ip}:{ucm_port}/api"
     payload = {
         "request": {
             "action": "login",
@@ -115,8 +120,8 @@ def login_with_token(ucm_ip, username, token):
     else:
         raise ValueError(f"Error fetching cookie: {response.status_code} - {response.text}")
 
-def get_system_status(ucm_ip, cookie):
-    url = f"https://{ucm_ip}:8089/api"
+def get_system_status(ucm_ip, ucm_port, cookie):
+    url = f"https://{ucm_ip}:{ucm_port}/api"
     payload = {
         "request": {
             "action": "getSystemStatus",
@@ -135,7 +140,7 @@ def get_system_status(ucm_ip, cookie):
     else:
         raise ValueError(f"Error fetching system status: {response.status_code} - {response.text}")
 
-def main(ucm_ip, username, password):
+def main(ucm_ip, ucm_port, username, password):
     # Prompt user for SIP server details and credentials
     if ucm_ip == "":
         while True:
@@ -148,7 +153,16 @@ def main(ucm_ip, username, password):
                     break
             else:
                 print("Invalid IP address. Please enter a valid IPv4 address.")
-                
+
+    if ucm_port == "":
+        while True:
+            ucm_port = input("Enter SIP server port (e.g., 8089): ")
+            if ucm_port == "":
+                ucm_port = "8089"
+                break
+            if 1024 < int(ucm_port) < 65535:
+                break
+
     if username == "":
         username = input("Enter API username > ")
     if password == "":
@@ -156,22 +170,22 @@ def main(ucm_ip, username, password):
 
     try:
         # Fetch the challenge and generate the token
-        token = get_challenge_response(ucm_ip, username, password)
+        token = get_challenge_response(ucm_ip, ucm_port, username, password)
         if token:
             # Perform login with the generated token
-            cookie = login_with_token(ucm_ip, username, token)
+            cookie = login_with_token(ucm_ip, ucm_port, username, token)
             print("Login successful. Cookie:", cookie)  # Print the cookie
 
             # Use the cookie to get the system status
-            system_status = get_system_status(ucm_ip, cookie)
+            system_status = get_system_status(ucm_ip, ucm_port, cookie)
             print("System Status:", system_status)
         else:
             print("Failed to obtain token.")
     except Exception as e:
         print(f"Error: {str(e)}")
-try: 
+try:
     if __name__ == "__main__":
-        main(ucm_ip, username, password)
+        main(ucm_ip, ucm_port, username, password)
 except:
     print("\nkguascg Stop Executing.")
 

@@ -7,15 +7,19 @@ import ipaddress
 import warnings
 import json  # Import the json module for pretty printing
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
+import shutil
+import math
+import time
 
-version = "1.0.7"
+version = "1.0.8"
 
-# Initialize variables
+# Variables for storing input parameters
 ucm_ip = ""
 ucm_port = ""
 username = ""
 password = ""
 api_version = ""
+loading_time = 0.01 # Time delay for the loading effect
 
 def is_valid_ip(ip):
     # Regular expression pattern for valid IPv4 addresses
@@ -64,7 +68,7 @@ ERROR_RETURN_CODES = {
     -98	: "There are currently digital calls. Failed to apply configuration",
 }
 
-parser = argparse.ArgumentParser(description="karan's grandstream ucm api session cookie generator")
+parser = argparse.ArgumentParser(description="Grandstream UCM Api Client")
 parser.add_argument("-v", action="store_true", help="Print version info")
 parser.add_argument("-e", help="ERROR RETURN CODES Meaning")
 parser.add_argument("-I", help="UCM IP Address")
@@ -72,11 +76,12 @@ parser.add_argument("-P", help="UCM Port Number")
 parser.add_argument("-u", help="API Username")
 parser.add_argument("-p", help="API User Password")
 parser.add_argument("-V", help="API Version")
+parser.add_argument("-A", "--authentication", action="store_true", help="Enable verbose mode for Authentication")
 
 args = parser.parse_args()
 
 if args.v:
-    print("\nkguascg version: {}".format(version))
+    print("\nkguac version: {}".format(version))
     sys.exit(0)
 
 if args.e:
@@ -98,8 +103,66 @@ if args.P:
     ucm_port = args.P
 
 if args.V:
-    if args.V== "1.0" or args.V == "1.1":
+    if args.V == "1.0" or args.V == "1.1":
         api_version = args.V
+
+# Verbose flag
+LOG_AUTH_MODE = args.authentication
+
+# Function to display a progress bar
+def progress_bar(progress, total):
+    percent = 100 * (progress / float(total))
+    terminal_width, _ = shutil.get_terminal_size()
+    if terminal_width > 80:
+        terminal_width = 80
+
+    bar_width = int((terminal_width - 10) * (percent / 100))
+    bar = '>' * bar_width + ' ' * (terminal_width - 10 - bar_width)
+
+    print(f"\r[{bar}] {percent:.2f}%", end="\r")
+
+# ASCII logo used in the script
+logo = [
+    "                   ",
+    "   ┬┌─┌─┐┬ ┬┌─┐┌─┐ ",
+    "   ├┴┐│ ┬│ │├─┤│   ",
+    "   ┴ ┴└─┘└─┘┴ ┴└─┘ ",
+    "====================="
+]
+
+tmplr = [
+    "",
+    "   ┓┏┓┏┓┳┳┏┓┏┓ ",
+    "   ┃┫ ┃┓┃┃┣┫┃  ",
+    "   ┛┗┛┗┛┗┛┛┗┗┛ ",
+    ""
+]
+
+# Function to display the loading logo
+def slow_print_logo(logo, delay):
+    for line in logo:
+        print(line)
+        time.sleep(delay)  # Add delay between each line
+
+def logo_loading():
+    slow_print_logo(tmplr, delay=loading_time+0.01)  # Adjust delay for slower/faster printing
+
+# Function to clear the terminal screen
+def clear():
+    os.system('cls' if os.name == 'nt' else 'clear')  # Clear screen for Windows ('cls') or Unix/Linux ('clear')
+
+# Main function for running the loading effect
+def loading():
+    #clear()  # Clear the terminal screen
+    logo_loading()  # Show the ASCII logo with a loading effect
+
+def log_authentication(message):
+    """Print verbose messages if verbose mode is enabled."""
+    if LOG_AUTH_MODE:
+        # print(f"""[VERBOSE:
+# {message}
+# ] """)
+        print(message)
 
 # Suppress InsecureRequestWarning from urllib3
 warnings.simplefilter('ignore', InsecureRequestWarning)
@@ -118,21 +181,30 @@ def get_challenge_response(ucm_ip, ucm_port, username, password, api_version):
         "Connection": "close"
     }
 
-    print("request: ", payload)
+    if args.authentication:
+        print()
+    log_authentication(">>>>>>>>>>> [Challenge Request Send]")
+    log_authentication(payload)
     response = requests.post(url, json=payload, headers=headers, verify=False)
-    print("Server response:", response.text)
+    if args.authentication:
+        print()
 
     if response.status_code == 200:
-        challenge = response.json().get("response", {}).get("challenge")
+        log_authentication("<<<<<<<<<<< [Server Response]:{Challenge Received}")
         status = response.json().get("status", {})
-        print(status, ERROR_RETURN_CODES[int(status)])
+        status_temp = str(status) + " " + str(ERROR_RETURN_CODES[int(status)])
+        log_authentication(status_temp)
+        log_authentication(json.dumps(response.json(), indent=4))
+        challenge = response.json().get("response", {}).get("challenge")
         if challenge:
             md5_hash = hashlib.md5((challenge + password).encode()).hexdigest()
             return md5_hash
         else:
             raise ValueError("Challenge not received from server")
+            print(response.text)
     else:
         raise ValueError(f"Error fetching challenge: {response.status_code} - {response.text}")
+        print(response.text)
 
 def login_with_token(ucm_ip, ucm_port, username, token):
     url = f"https://{ucm_ip}:{ucm_port}/api"
@@ -148,18 +220,28 @@ def login_with_token(ucm_ip, ucm_port, username, token):
         "Connection": "close"
     }
 
-    print("request: ", payload)
+    if args.authentication:
+        print()
+    log_authentication(">>>>>>>>>>> [Login Request Send]")
+    log_authentication(payload)
+    if args.authentication:
+        print()
     response = requests.post(url, json=payload, headers=headers, verify=False)
     if response.status_code == 200:
-        cookie = response.json().get("response", {}).get("cookie")
+        log_authentication("<<<<<<<<<<< [Server Response]:{Cookie Received}")
         status = response.json().get("status", {})
-        print(status, ERROR_RETURN_CODES[int(status)])
+        status_temp = str(status) + " " + str(ERROR_RETURN_CODES[int(status)])
+        log_authentication(status_temp)
+        log_authentication(json.dumps(response.json(), indent=4))
+        cookie = response.json().get("response", {}).get("cookie")
         if cookie:
             return cookie
         else:
             raise ValueError("Cookie not received from server")
-    else:
+            print(response.text)
+    else:   
         raise ValueError(f"Error fetching cookie: {response.status_code} - {response.text}")
+        print(response.text)
 
 def perform_action(ucm_ip, ucm_port, cookie, action, options=None):
     url = f"https://{ucm_ip}:{ucm_port}/api"
@@ -178,7 +260,10 @@ def perform_action(ucm_ip, ucm_port, cookie, action, options=None):
         "Content-Type": "application/json;charset=UTF-8",
         "Connection": "close"
     }
-    print("request: ", payload)
+    print(">>>>>>>>>>> [Request Send]")
+    print(payload)
+    print()
+    print("<<<<<<<<<<< [Server Response]")
     response = requests.post(url, json=payload, headers=headers, verify=False)
     if response.status_code == 200:
         try:
@@ -218,15 +303,20 @@ def additional_actions(ucm_ip, ucm_port, cookie):
             options[key] = value
             add_option = input("Do you want to add another option? (yes/no): ").strip().lower()
 
+        print()
         try:
             result = perform_action(ucm_ip, ucm_port, cookie, action, options)
             # Pretty-print the JSON response
-            print("Response:", json.dumps(result, indent=4))
+            print(f"{action.lower()}:")
+            print(json.dumps(result, indent=4))
         except Exception as e:
             print(f"Error: {str(e)}")
 
 def main(ucm_ip, ucm_port, username, password, api_version):
     # Prompt for user input if not provided via arguments
+    loading()
+    total_steps = 100
+
     if api_version == "":
         while True:
             api_version = input("Enter API Version > ")
@@ -257,12 +347,15 @@ def main(ucm_ip, ucm_port, username, password, api_version):
         # Fetch challenge response and login
         token = get_challenge_response(ucm_ip, ucm_port, username, password, api_version)
         cookie = login_with_token(ucm_ip, ucm_port, username, token)
-        print("Login successful. Cookie:", cookie)
+        print()
+        print("Login Successful!!! Cookie:", cookie)
+        print()
 
         # Get initial system status
         system_status = perform_action(ucm_ip, ucm_port, cookie, "getSystemStatus")
         # Pretty-print the JSON response for system status
-        print("System Status:", json.dumps(system_status, indent=4))
+        print("System Status:")
+        print(json.dumps(system_status, indent=4))
 
         # Prompt for additional actions
         additional_actions(ucm_ip, ucm_port, cookie)
@@ -274,7 +367,7 @@ try:
     if __name__ == "__main__":
         main(ucm_ip, ucm_port, username, password, api_version)
 except:
-    print("\nkguascg Stop Executing.")
+    print("\nkguac Stop Executing.")
 
 finally:
-    print("\n[kguascg_v{}]:".format(version))
+    print("\n[kguac_v{}]:".format(version))

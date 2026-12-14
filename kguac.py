@@ -8,7 +8,7 @@ import warnings
 import json  # Import the json module for pretty printing
 from requests.packages.urllib3.exceptions import InsecureRequestWarning
 
-version = "1.0.5"
+version = "1.0.6"
 
 # Initialize variables
 ucm_ip = ""
@@ -50,6 +50,37 @@ if args.p:
 if args.P:
     ucm_port = args.P
 
+ERROR_RETURN_CODES = {
+    0	: "Success",
+    -1	: "Invalid parameters",
+    -5	: "Need authentication",
+    -6	: "Cookie error",
+    -7	: "Connection closed",
+    -8	: "System timeout",
+    -9	: "Abnormal system error!",
+    -15	: "Invalid value",
+    -16	: "No such item. Please refresh the page and try again",
+    -19	: "Unsupported",
+    -24	: "Failed to operate data",
+    -25	: "Failed to update data",
+    -26	: "Failed to get data",
+    -37	: "Wrong account or password!",
+    -43	: "Some data in this page has been modified or deleted. Please refresh the page and try again",
+    -44	: "This item has been added",
+    -45	: "Operating too frequently or other users are doing the same operation. Please retry after 15 seconds.",
+    -46	: "Operating too frequently or other users are doing the same operation. Please retry after 15 seconds.",
+    -47	: "No permission",
+    -50	: "Command contains sensitive characters",
+    -51	: "Another task is running now",
+    -57	: "Operating too frequently, or other users are doing the same operation. Please retry after 60 seconds",
+    -68	: "Login Restriction",
+    -69	: "There is currently a conference going on. Changes cannot be applied at this time",
+    -70	: "Login Forbidden",
+    -71	: "The username doesn't exist",
+    -90	: "The conference is busy, cannot be edited or deleted",
+    -98	: "There are currently digital calls. Failed to apply configuration",
+}
+
 # Suppress InsecureRequestWarning from urllib3
 warnings.simplefilter('ignore', InsecureRequestWarning)
 
@@ -67,11 +98,14 @@ def get_challenge_response(ucm_ip, ucm_port, username, password):
         "Connection": "close"
     }
 
+    print("request: ", payload)
     response = requests.post(url, json=payload, headers=headers, verify=False)
     print("Server response:", response.text)
 
     if response.status_code == 200:
         challenge = response.json().get("response", {}).get("challenge")
+        status = response.json().get("status", {})
+        print(status, ERROR_RETURN_CODES[int(status)])
         if challenge:
             md5_hash = hashlib.md5((challenge + password).encode()).hexdigest()
             return md5_hash
@@ -94,9 +128,12 @@ def login_with_token(ucm_ip, ucm_port, username, token):
         "Connection": "close"
     }
 
+    print("request: ", payload)
     response = requests.post(url, json=payload, headers=headers, verify=False)
     if response.status_code == 200:
         cookie = response.json().get("response", {}).get("cookie")
+        status = response.json().get("status", {})
+        print(status, ERROR_RETURN_CODES[int(status)])
         if cookie:
             return cookie
         else:
@@ -121,9 +158,14 @@ def perform_action(ucm_ip, ucm_port, cookie, action, options=None):
         "Content-Type": "application/json;charset=UTF-8",
         "Connection": "close"
     }
-    print(payload)
+    print("request: ", payload)
     response = requests.post(url, json=payload, headers=headers, verify=False)
     if response.status_code == 200:
+        try:
+            status = response.json().get("status", {})
+            print(status, ERROR_RETURN_CODES[int(status)])
+        except:
+            print("NO Status Code")
         return response.json()
     else:
         raise ValueError(f"Error performing action '{action}': {response.status_code} - {response.text}")
